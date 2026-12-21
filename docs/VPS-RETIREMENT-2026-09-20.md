@@ -1,5 +1,9 @@
 # VPS retirement, 2026-09-20
 
+> **Historical.** Superseded 2026-10-13. Not current guidance.
+> Replaced by: `README.md`, "What sends the brief today", and `docs/KEYS.md`.
+> Reason: records the VPS as it was left on 20 September 2026. Delivery has since gone back to an OpenClaw agent and Telegram, and `briefings.yml` is switched off.
+
 ## Result
 
 Lozatron no longer executes or receives Telegram traffic on the OpenClaw VPS. GitHub Actions owns briefing execution and Gmail owns delivery.

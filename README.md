@@ -1,8 +1,24 @@
 # Lozatron
 
-Lozatron is an email-first creator-business briefing service for Lauren. GitHub Actions owns the schedules and runtime. The retired OpenClaw VPS is not part of the production path.
+Lozatron is a daily creator-business brief for Lauren. This repository exists to
+hand it over: Lauren runs, changes and upgrades it herself, in her own accounts,
+without Krish. The number and its deadline are in
+[docs/NORTH_STAR.md](docs/NORTH_STAR.md); the latest reading and the next step
+are in [NOW.md](NOW.md).
 
-Production status: live on GitHub Actions since 2026-09-20. Telegram delivery is retired.
+## What sends the brief today
+
+Checked on 2026-12-21. There are two delivery paths, and only one may be on.
+
+| Path | State | Evidence |
+|---|---|---|
+| OpenClaw agent on Krish's always-on server, by Telegram, 15:00 London | **The live path** | Last confirmed delivery 2026-11-14, by the watchdog. The server moved that night and the watchdog has not reached it since, so delivery after that date is unverified. See [docs/KEYS.md](docs/KEYS.md) |
+| `briefings.yml` on GitHub Actions, by Gmail, 09:00 ET | **Switched off** in GitHub | Last send 2026-10-12, last run 2026-10-13 |
+
+**Do not re-enable `briefings.yml` while the server path is on**: Lauren would get
+two briefs a day. It is the path that can move into Lauren's own accounts, so the
+code, tests and rules below are kept ready. Everything from here down describes
+that GitHub Actions pipeline as it behaves when it is on.
 
 ## Who this is for
 
@@ -13,8 +29,9 @@ newsroom: the business events that matter to her, and the **mechanics**
 underneath them -- how a media business actually works, and what is worth
 borrowing.
 
-Everything below follows from that, and from
-`lauren-feedback-rules.md`, which is the authority on what ships.
+Everything below follows from that, and from Lauren's own feedback rules. The
+rules file itself is not in this repository; what the code enforces of them is in
+`src/lozatron/core.py`, `src/lozatron/analyst.py` and the tests.
 
 ## What runs
 
@@ -90,11 +107,15 @@ prefer chatting to it and being able to have some control in pushing it to
 gather stories", and "this view introduces friction where I need to go through
 you." Until then every route into Lozatron went through Krish.
 
-Every story now carries two one-tap verdicts, **More like this** and **Not for
-me**, and every edition carries **Tell Lozatron what to chase**. The button
-lands on a page with her choice already selected, so it is one tap, an
-optional note, send. Nothing is read from an inbox, so no instruction has to be
-guessed out of prose.
+Every emailed story carries two one-tap verdicts, **More like this** and **Not
+for me**. The tap itself records the verdict and answers with one plain sentence.
+Nothing is read from an inbox, so no instruction has to be guessed out of prose.
+
+**Telling Lozatron what to chase is built and not live.** It needs a page that
+accepts a note, and Supabase serves this function as plain text. The page is
+ready in `web/`; deploying it and pointing `LOZ_SIGNAL_URL` at it gives the notes
+channel a home. `_ask_block` in `src/lozatron/render.py` returns nothing until
+then; restoring it puts the invitation back in the brief.
 
 - Endpoint: `supabase/functions/loz-signal`, a Supabase edge function.
 - Storage: `lozatron.signals`, written through `public.loz_record_signal`, a
@@ -110,8 +131,8 @@ guessed out of prose.
   bounded note, and only an edition id matching `core.EDITION_ID_RE` and dated
   inside the retention window. The worst case is a junk preference row in a
   table nothing acts on automatically.
-- If the write fails, her words are echoed back on the page to be copied
-  rather than silently lost.
+- If the write fails, the reply says nothing was recorded and asks her to tap
+  again, rather than losing it silently.
 
 **The edition id is a contract across three codebases**: `core.EDITION_ID_RE`
 is the source of truth, the edge function and the SQL function each hold a
@@ -143,7 +164,13 @@ not the run's status.
 
 ## How the brief learns
 
-`learn.yml` runs at 05:40 UTC daily (01:40 ET): after the day's taps have
+**Not learning yet.** Every scheduled run has failed since 2026-10-07 (checked
+2026-12-21) because the two secrets named below are missing, so there is no
+`state/profile.json`. To clear it, Krish mints the reader token with
+`scripts/mint_reader_token.py` and adds both secrets; the proof is a green
+`learn.yml` run. New taps also need the emailed brief, which is off.
+
+`learn.yml` is scheduled for 05:40 UTC daily (01:40 ET): after the day's taps have
 landed, hours before the 09:00 ET brief reads the result. It folds Lauren's
 "More like this" and "Not for me" taps into `state/profile.json`, which nudges
 `core.relevance`.
@@ -302,11 +329,16 @@ call that is never retried on a timeout or server error, because either may
 mean the message was already accepted; on an ambiguous failure the edition id is
 probed instead, so a resend cannot put the brief in the inbox twice.
 
-Scheduled jobs stay off until the repository variable `LOZATRON_ENABLED` is set to `true`.
+The repository variable `LOZATRON_ENABLED` must be `true` for scheduled and clock
+runs of `briefings.yml` and for the scheduled cost report. It does not gate
+`learn.yml` or the two VPS workflows. `briefings.yml` is also disabled in the
+GitHub Actions settings, which stops every trigger, the clock and manual runs
+included.
 
 ## The analysis layer
 
-Off by default. `LOZ_ANALYST` takes `off`, `shadow` or `live`.
+`LOZ_ANALYST` takes `off`, `shadow` or `live`. The code defaults to `off`;
+`briefings.yml` sets `live` unless the repository variable says otherwise.
 
 The model reasons; code decides. It is sent titles, outlets, summaries and an
 integer age, never a URL and never a timestamp, so it cannot choose a link or
@@ -344,12 +376,13 @@ the call and capped by `LOZ_LLM_DAILY_USD_CAP`; token counts come back on the
 response and are recorded under the ledger's own prompt/completion names, so
 runs recorded either side of a provider change stay comparable.
 
-Breaking-news runs are always deterministic. They exist to move fast, and the
-model would add sixteen daily chances for the critical path to fail.
+The retired breaking mode, still in the code and on no schedule, is always
+deterministic.
 
 ## The archive
 
-`LOZ_ARCHIVE=true` writes each edition to the `lozatron` Postgres schema, which
+Not wired: no workflow passes `LOZ_ARCHIVE` or the key it needs, so nothing is
+archived from Actions. In a run that has them, `LOZ_ARCHIVE=true` writes each edition to the `lozatron` Postgres schema, which
 is deliberately not part of the mind/make OS and grants nothing to `anon` or
 `authenticated`. An anon key on that project reaches OS tables, so no browser
 may ever hold one: any future brief page must read through a server-side route
@@ -366,6 +399,7 @@ archiving reports `schema_not_exposed` and the brief ships unaffected.
 - `GOOGLE_SENDER_EMAIL`
 - `LOZ_RECIPIENT_EMAILS`, comma-separated
 - `LOZ_CC_EMAILS`, optional comma-separated CC recipients
+- `LOZ_OPS_EMAILS`, where previews and cost reports go
 
 Optional:
 
@@ -373,11 +407,14 @@ Optional:
 - `APIFY_TOKEN`
 - `ANTHROPIC_API_KEY`, required only when `LOZ_ANALYST` is not `off`
 - `OPENAI_API_KEY`, required only when `LOZ_ANALYST_PROVIDER` is `openai`
-- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, required only when `LOZ_ARCHIVE=true`
+- `SUPABASE_URL` and `LOZ_SIGNAL_READ_KEY`, required by `learn.yml`
+- `SUPABASE_SERVICE_ROLE_KEY`, used by the archive, and by the learning loop when the reader token is absent. No workflow passes it. Never add it to this public repository
+- The server path's secrets are listed in [docs/KEYS.md](docs/KEYS.md)
 
 ## Paid sources and cost control
 
-Disabled by default, and gated four ways even when enabled.
+The code defaults to off; `briefings.yml` turns paid sources on unless
+`LOZ_ENABLE_PAID_SOURCES` is set to `false`. They are gated four ways when on.
 
 **When money may be spent.** At most one paid opportunity a day, on the morning
 brief. The profiles no longer serve one purpose, so one answer cannot cover
@@ -424,4 +461,7 @@ pytest -q
 lozatron --mode briefing --dry-run
 ```
 
-See [docs/MIGRATION.md](docs/MIGRATION.md) for cutover and rollback.
+The September move to GitHub Actions is recorded in
+[docs/MIGRATION.md](docs/MIGRATION.md) and
+[docs/VPS-RETIREMENT-2026-09-20.md](docs/VPS-RETIREMENT-2026-09-20.md). Both are
+history: delivery went back to the server in October.
