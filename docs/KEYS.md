@@ -1,7 +1,13 @@
 # LLM keys and delivery guard
 
 Status: Current
-Last verified: 2026-10-21
+Last verified: 2026-12-21 for the two GitHub workflows (read from their logs); 2026-10-21 for everything on the server
+
+> **Broken since 14 November 2026: GitHub cannot reach the server.** The server moved to a new address that night. **Sync LLM keys to VPS** last succeeded on 2026-11-09 and its latest run, 2026-12-21, timed out on SSH. The watchdog last got an answer on 2026-11-14 (`delivered_today: true`) and has timed out since. Until this is fixed, a key changed in GitHub does not reach the agents.
+>
+> **The way out (Krish, or a session with server access):** put the new address in `VPS_HOST` and its pinned host key in `VPS_KNOWN_HOSTS`, run `ops/vps/install.sh` on the new server if the `keysync` user is missing there, then run both workflows. Proof: the sync run is green and the watchdog log prints `delivered_today`.
+>
+> **A green watchdog run is not proof.** When the server does not answer, the run alerts Krish on Telegram and still finishes green. Read the log.
 
 ## Change a key (the only way)
 
@@ -9,7 +15,7 @@ Last verified: 2026-10-21
 2. Actions > **Sync LLM keys to VPS** > Run workflow.
 3. Read the run summary. Each provider shows `installed`, `unchanged` or `REFUSED, kept previous key`.
 
-The VPS tests every key with a real one-token call before installing it. A key that fails is refused and the working key stays, so a bad paste cannot take the agents down. An empty secret is skipped, never deleted. The sync also runs every Monday, which proves the path works before the day you need it.
+The VPS tests every key with a real one-token call before installing it. A key that fails is refused and the working key stays, so a bad paste cannot take the agents down. An empty secret is skipped, never deleted; `DEEPSEEK_API_KEY` was empty in GitHub on 2026-12-21. The sync also runs every Monday, which proves the path works before the day you need it.
 
 Use **API keys** (console.anthropic.com, platform.openai.com, platform.deepseek.com), not a Claude subscription login. Outside tools appear to bill a subscription login to its "extra usage" (that is what the 2026-10-15 error says), which is how the brief went quiet on Sonnet while the subscription still had allowance left.
 
