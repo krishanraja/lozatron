@@ -3,11 +3,11 @@
 Status: Current
 Last verified: 2026-12-21 for the two GitHub workflows (read from their logs); 2026-10-21 for everything on the server
 
-> **Broken since 14 November 2026: GitHub cannot reach the server.** The server moved to a new address that night. **Sync LLM keys to VPS** last succeeded on 2026-11-09 and its latest run, 2026-12-21, timed out on SSH. The watchdog last got an answer on 2026-11-14 (`delivered_today: true`) and has timed out since. Until this is fixed, a key changed in GitHub does not reach the agents.
+> **Broken since 14 November 2026: GitHub cannot reach the server.** The server moved to a new address that night. **Sync LLM keys to VPS** last succeeded on 2026-11-09 and its latest run, 2026-12-21, timed out on SSH. The watchdog last got an answer on 2026-11-14 (`delivered_today: true`); every later run that asked has timed out. Until this is fixed, a key changed in GitHub does not reach the agents.
 >
 > **The way out (Krish, or a session with server access):** put the new address in `VPS_HOST` and its pinned host key in `VPS_KNOWN_HOSTS`, run `ops/vps/install.sh` on the new server if the `keysync` user is missing there, then run both workflows. Proof: the sync run is green and the watchdog log prints `delivered_today`.
 >
-> **A green watchdog run is not proof.** When the server does not answer, the run alerts Krish on Telegram and still finishes green. Read the log.
+> **A green watchdog run is not proof.** When the server does not answer, the run alerts Krish on Telegram and still finishes green. A run that starts after midnight in London finishes green without asking at all, which is what happened from 8 December to the morning of 16 December. Read the log.
 
 ## Change a key (the only way)
 

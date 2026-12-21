@@ -114,8 +114,8 @@ Nothing is read from an inbox, so no instruction has to be guessed out of prose.
 **Telling Lozatron what to chase is built and not live.** It needs a page that
 accepts a note, and Supabase serves this function as plain text. The page is
 ready in `web/`; deploying it and pointing `LOZ_SIGNAL_URL` at it gives the notes
-channel a home, and `_ask_block` in `src/lozatron/render.py`, parked until then,
-puts the invitation back in the brief.
+channel a home. `_ask_block` in `src/lozatron/render.py` returns nothing until
+then; restoring it puts the invitation back in the brief.
 
 - Endpoint: `supabase/functions/loz-signal`, a Supabase edge function.
 - Storage: `lozatron.signals`, written through `public.loz_record_signal`, a
@@ -408,7 +408,7 @@ Optional:
 - `ANTHROPIC_API_KEY`, required only when `LOZ_ANALYST` is not `off`
 - `OPENAI_API_KEY`, required only when `LOZ_ANALYST_PROVIDER` is `openai`
 - `SUPABASE_URL` and `LOZ_SIGNAL_READ_KEY`, required by `learn.yml`
-- `SUPABASE_SERVICE_ROLE_KEY`, read only by the archive, which no workflow wires. Never add it to this public repository
+- `SUPABASE_SERVICE_ROLE_KEY`, used by the archive, and by the learning loop when the reader token is absent. No workflow passes it. Never add it to this public repository
 - The server path's secrets are listed in [docs/KEYS.md](docs/KEYS.md)
 
 ## Paid sources and cost control

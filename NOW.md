@@ -38,7 +38,7 @@ Lauren. The aim now is that she runs, changes and upgrades it herself.
 ## What is next and what is waiting on Krish
 
 - Next (2026-12-21): any session writes `docs/HANDOVER.md`, one row for each part Lauren needs (repository, schedule, delivery account, model keys, source keys, feedback store, off switch) with who holds it today and the step that moves it. Proof: the file is on `main` and the first line under "Where it is right now" carries a reading counted from it.
-- Hold: GitHub cannot reach the server, so nobody can confirm today's brief or change a key. Krish, or a session with server access, clears it with the steps at the top of `docs/KEYS.md`; the proof is `delivered_today` in the watchdog log.
+- Hold: GitHub cannot reach the server, so nothing here can confirm today's brief, and a key changed in GitHub does not arrive. Krish, or a session with server access, clears it with the steps at the top of `docs/KEYS.md`; the proof is `delivered_today` in the watchdog log.
 - Hold: learning. Krish clears it by adding `SUPABASE_URL` and `LOZ_SIGNAL_READ_KEY` as repository secrets, or by pausing `learn.yml` until the emailed brief is back.
 - Hold: the clock list in `krishanraja/ai-harness` (`scripts/vps/clock.json`) still names `briefings.yml` at 09:00 ET, so enabling the workflow would send at once. A session in that repository clears it by removing the entry, or Krish keeps it on purpose for the day the email path returns.
 - North Star check (2026-12-21): recalibration proposed. The 23 November 2026 deadline was missed and the handover checklist the number is read from was never written; Krish decides whether to set a new date once the checklist gives an honest starting point.
@@ -53,4 +53,4 @@ Lauren. The aim now is that she runs, changes and upgrades it herself.
 ## Do not trust
 
 - `docs/MIGRATION.md` and `docs/VPS-RETIREMENT-2026-09-20.md`: superseded 2026-10-13. They say the server is retired and Telegram is gone. `README.md`, "What sends the brief today", replaces them.
-- A green **VPS watchdog** run: it finishes green when the server does not answer.
+- A green **VPS watchdog** run: it finishes green when the server does not answer, and when it starts too late to ask.
