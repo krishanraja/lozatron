@@ -16,6 +16,8 @@ from __future__ import annotations
 import datetime as dt
 import json
 
+import pytest
+
 from lozatron import profile as profile_mod
 from lozatron.profile import MAX_TOTAL, MAX_WEIGHT, MIN_OBSERVATIONS, Profile, terms_in
 
@@ -262,10 +264,8 @@ def test_unreachable_supabase_changes_nothing(tmp_path, monkeypatch):
 
     monkeypatch.setattr(store, "signals", boom)
     path = tmp_path / "profile.json"
-    # Must not raise. `store.signals` swallows its own failures today, so
-    # `learn` catching as well is belt and braces -- but the rule is that
-    # learning never breaks delivery, and a red loop over a transient blip
-    # leaves somebody guessing.
+    # Must not raise: learning never breaks delivery. The failure is named in
+    # `read_error`, and the command turns that into a failed run.
     result = app.learn(path, days=30)
     assert result["read_error"] == "RuntimeError"
     assert result["wrote_profile"] is False
@@ -306,6 +306,48 @@ def test_the_cli_exits_non_zero_without_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", [
         "lozatron", "--learn", "--profile", str(tmp_path / "profile.json")])
     assert app.main() == 1
+
+
+def test_the_missing_credentials_message_never_asks_for_the_service_key(tmp_path, monkeypatch, capsys):
+    """This repository is public. The message used to ask for the one key that
+    must never be put in it."""
+    from lozatron import app
+
+    for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "LOZ_SIGNAL_READ_KEY", "GITHUB_STEP_SUMMARY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr("sys.argv", [
+        "lozatron", "--learn", "--profile", str(tmp_path / "profile.json")])
+    assert app.main() == 1
+    error = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("::error"))
+    assert "SUPABASE_URL" in error and "LOZ_SIGNAL_READ_KEY" in error
+    assert "SERVICE_ROLE" not in error
+
+
+@pytest.mark.parametrize("failure, named", [
+    ("expired", "HTTP 401"),
+    ("not_a_list", "expected a list"),
+])
+def test_a_failed_read_is_not_a_quiet_week(tmp_path, monkeypatch, capsys, failure, named):
+    """An expired key used to print `signals_read: 0` and exit 0."""
+    from lozatron import app, store
+
+    def answer(url, **kwargs):
+        if failure == "expired":
+            raise store.http.HttpError(f"POST {url} failed: HTTPError", status=401)
+        return {"message": "not rows"}
+
+    monkeypatch.setattr(store.http, "request_json", answer)
+    monkeypatch.setenv("SUPABASE_URL", "https://project.invalid")
+    monkeypatch.setenv("LOZ_SIGNAL_READ_KEY", "scoped-key")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    path = tmp_path / "profile.json"
+    monkeypatch.setattr("sys.argv", ["lozatron", "--learn", "--profile", str(path)])
+    assert app.main() == 1
+    out = capsys.readouterr().out
+    assert named in out
+    assert not path.exists()
+    # The run log is public: no key, and no project address.
+    assert "scoped-key" not in out and "project.invalid" not in out
 
 
 def test_a_quiet_week_still_exits_zero(tmp_path, monkeypatch):

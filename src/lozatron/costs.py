@@ -23,6 +23,13 @@ from .analyst import LlmLedger
 from .apify import PROFILES, SpendState
 from .yields import YieldLedger
 
+# The report counts the emailed pipeline only. When that pipeline did not run,
+# "$0.00" would read as a measurement of something nobody measured.
+NOT_MEASURED = (
+    "The emailed pipeline recorded no run this week, so there is nothing to "
+    "count. Spend by the server that sends the brief is not included here."
+)
+
 INK = "#14171a"
 PAPER = "#faf8f5"
 MUTED = "#6b7075"
@@ -74,7 +81,13 @@ def gather(spend_path: Path, now: dt.datetime, days: int = 7,
             "freeloaders": ledger.freeloaders(now, days),
         }
 
+    # Any trace of a run counts: a paid scrape, an analyst call or a feed fetch.
+    # Without a yield ledger there is no way to tell a run that bought nothing
+    # from no run at all, so the old reading stands.
+    measured = bool(rows or llm.get("calls") or yield_path is None or sources.get("rows"))
+
     return {
+        "measured": measured,
         "sources": sources,
         "llm": llm,
         "start": start.isoformat(),
@@ -112,15 +125,23 @@ def render(report: dict[str, Any], *, caps: dict[str, float]) -> tuple[str, str,
     total = report["total"]
     subject = f"Lozatron spend | ${total + (report.get('llm') or {}).get('estimated_usd', 0):.2f} for the week to {report['end']}"
 
+    headline, delta = f"${total:.2f}", _delta(total, report["prior_total"])
+    empty_note = "No paid runs this week."
+    if not report["measured"]:
+        subject = f"Lozatron spend | not measured for the week to {report['end']}"
+        headline, delta, empty_note = "Not measured", "no pipeline runs to count", NOT_MEASURED
+
     lines = [
         f"Lozatron Apify spend, {report['start']} to {report['end']}",
         "",
-        f"  Total            ${total:.2f}  ({_delta(total, report['prior_total'])})",
+        f"  Total            {headline}  ({delta})",
         f"  Runs             {report['runs']}",
-        f"  Month to date    ${report['month_to_date']:.2f} against a ${caps['monthly']:.2f} cap",
+        f"  Month to date    ${report['month_to_date']:.2f} in recorded runs, against a ${caps['monthly']:.2f} cap",
         "",
     ]
-    if report["runs"] == 0:
+    if not report["measured"]:
+        lines += [NOT_MEASURED, ""]
+    elif report["runs"] == 0:
         lines += ["No paid runs this week. Paid sources fire at most once a day,",
                   "on the morning brief, and only when the free feeds come up short.", ""]
     else:
@@ -150,7 +171,7 @@ def render(report: dict[str, Any], *, caps: dict[str, float]) -> tuple[str, str,
         for name, bucket in report["by_profile"].items()
     ) or (
         f'<tr><td colspan="3" style="padding:6px 0;font-size:14px;color:{MUTED};">'
-        f'No paid runs this week.</td></tr>'
+        f'{html.escape(empty_note)}</td></tr>'
     )
 
     llm_html = ""
@@ -235,15 +256,15 @@ def render(report: dict[str, Any], *, caps: dict[str, float]) -> tuple[str, str,
         f'<h1 style="margin:0 0 4px;font-size:15px;font-weight:600;color:{INK};">Apify spend</h1>'
         f'<p style="margin:0 0 26px;font-family:{MONO};font-size:12px;color:{MUTED};">'
         f'{report["start"]} to {report["end"]}</p>'
-        f'<p style="margin:0 0 4px;font-size:34px;font-weight:600;color:{INK};">${total:.2f}</p>'
-        f'<p style="margin:0 0 26px;font-size:14px;color:{MUTED};">{html.escape(_delta(total, report["prior_total"]))}</p>'
+        f'<p style="margin:0 0 4px;font-size:34px;font-weight:600;color:{INK};">{headline}</p>'
+        f'<p style="margin:0 0 26px;font-size:14px;color:{MUTED};">{html.escape(delta)}</p>'
         f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
         f'style="border-top:1px solid {RULE};border-bottom:1px solid {RULE};margin:0 0 20px;">'
         f'<tbody>{rows_html}</tbody></table>'
         f'{llm_html}'
         f'{source_html}'
         f'<p style="margin:0;font-family:{MONO};font-size:12px;line-height:1.7;color:{MUTED};">'
-        f'Month to date ${report["month_to_date"]:.2f} of ${caps["monthly"]:.2f}<br>'
+        f'Month to date, recorded runs only: ${report["month_to_date"]:.2f} of ${caps["monthly"]:.2f}<br>'
         f'Daily cap ${caps["daily"]:.2f} &middot; hard per-run ceiling enforced by Apify<br>'
         f'Paid sources run at most once a day, morning brief only</p>'
         f'{caveat}'

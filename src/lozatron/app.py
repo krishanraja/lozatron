@@ -436,12 +436,10 @@ def learn(profile_path: Path, *, days: int = 30) -> dict[str, object]:
     from . import profile as profile_mod
 
     now = utcnow()
-    # `store.signals` already swallows its own failures, so this is belt and
-    # braces rather than duplication: the rule is that learning never breaks
-    # delivery, and a transient Supabase blip should leave the profile alone
-    # and say why, not turn the loop red and leave somebody guessing. The
-    # reason is reported so a run that quietly learned nothing is still
-    # distinguishable from a quiet week.
+    # A failed read leaves the profile alone and is reported by name. This
+    # function never raises, because learning must never break delivery; `main`
+    # turns a non-empty `read_error` into a failed run, because a green run
+    # that read nothing looks exactly like a quiet week.
     read_error = ""
     missing_credentials = False
     try:
@@ -453,6 +451,9 @@ def learn(profile_path: Path, *, days: int = 30) -> dict[str, object]:
         signals = []
         missing_credentials = True
         read_error = str(exc)
+    except store.SignalReadError as exc:
+        signals = []
+        read_error = f"SignalReadError: {exc}"
     except Exception as exc:  # noqa: BLE001
         signals = []
         read_error = f"{type(exc).__name__}"
@@ -597,8 +598,12 @@ def main() -> int:
                 handle.write(
                     f"## Lozatron Apify cost\n\n"
                     f"- Week: {report['start']} to {report['end']}\n"
-                    f"- Total: ${report['total']:.2f} across {report['runs']} runs\n"
-                    f"- Month to date: ${report['month_to_date']:.2f}\n"
+                    + (
+                        f"- Total: ${report['total']:.2f} across {report['runs']} runs\n"
+                        if report["measured"]
+                        else f"- Total: not measured. {costs.NOT_MEASURED}\n"
+                    ) +
+                    f"- Month to date, recorded runs only: ${report['month_to_date']:.2f}\n"
                     f"- Emailed: {sent}\n"
                 )
         if not to:
@@ -639,9 +644,19 @@ def main() -> int:
             # distinguishes "not wired up" from "a quiet week".
             print(
                 "::error title=Learning loop has no credentials::"
-                "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set, so "
+                "SUPABASE_URL and LOZ_SIGNAL_READ_KEY are not both set, so "
                 "Lauren's feedback cannot be read and the profile will never "
-                "change. Add them as repository secrets."
+                "change. Add both as repository secrets, using the read-only "
+                "token from scripts/mint_reader_token.py. Never add the "
+                "service key here: this repository is public."
+            )
+            return 1
+        if result.get("read_error"):
+            print(
+                "::error title=Feedback could not be read::"
+                f"{result['read_error']}. Nothing was learned and the profile "
+                "is unchanged. This is not a quiet week: check the reader "
+                "token and the Supabase project."
             )
             return 1
         return 0
