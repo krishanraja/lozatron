@@ -260,3 +260,23 @@ def test_weekly_report_includes_analyst_tokens(tmp_path):
     _, text, html_body = costs.render(report, caps={"daily": 1.0, "monthly": 8.0})
     assert "analyst" in html_body
     assert "estimated at the configured" in text
+
+
+def test_a_week_with_no_pipeline_run_is_not_reported_as_zero_dollars(tmp_path):
+    """The emailed pipeline is switched off. "$0.00" reads as a measurement."""
+    report = costs.gather(tmp_path / "s.json", NOW, yield_path=tmp_path / "source_yield.json")
+    subject, text, html_body = costs.render(report, caps={"daily": 1.0, "monthly": 8.0})
+    assert report["measured"] is False
+    assert "not measured" in subject and "$" not in subject
+    for body in (text, html_body):
+        assert "Not measured" in body and costs.NOT_MEASURED in body
+        assert "No paid runs this week" not in body
+
+
+def test_a_week_that_ran_and_bought_nothing_is_a_real_zero(tmp_path):
+    (tmp_path / "source_yield.json").write_text(json.dumps({"version": 1, "days": {
+        "2026-09-20": {"Digiday": {"items": 5, "fresh": 5, "eligible": 1, "delivered": 0}}}}))
+    report = costs.gather(tmp_path / "s.json", NOW, yield_path=tmp_path / "source_yield.json")
+    subject, text, _ = costs.render(report, caps={"daily": 1.0, "monthly": 8.0})
+    assert report["measured"] is True
+    assert "$0.00" in subject and "No paid runs this week" in text

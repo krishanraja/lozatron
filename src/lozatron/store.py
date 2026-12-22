@@ -39,6 +39,14 @@ class MissingCredentials(RuntimeError):
     """
 
 
+class SignalReadError(RuntimeError):
+    """The credentials are there and the read still failed.
+
+    The third situation, and the one that hid longest: an expired or refused
+    key returned an empty list, so the run went green having read nothing.
+    """
+
+
 def configured() -> bool:
     from .core import env_flag, env_text
     return bool(env_text("SUPABASE_URL") and env_text("SUPABASE_SERVICE_ROLE_KEY")
@@ -133,7 +141,11 @@ def recent(days: int = 14, limit: int = 60) -> list[dict[str, Any]]:
 
 
 def signals(days: int = 30) -> list[dict[str, Any]]:
-    """Lauren's button feedback, for the learning loop. Empty on any failure.
+    """Lauren's button feedback, for the learning loop.
+
+    An empty list means one thing: the read worked and nobody tapped. A read
+    that did not work raises `SignalReadError`. It used to return an empty list
+    too, so an expired key looked exactly like a quiet week.
 
     Read through `public.loz_recent_signals`, a SECURITY DEFINER function,
     rather than over REST: the `lozatron` schema is deliberately not exposed,
@@ -187,10 +199,16 @@ def signals(days: int = 30) -> list[dict[str, Any]]:
             timeout=20,
             retries=1,
         )
-    except Exception:  # noqa: BLE001 - learning never breaks delivery
-        return []
+    except Exception as exc:  # noqa: BLE001 - named and re-raised, never hidden
+        # The kind of failure and the HTTP status only. The message carries the
+        # project URL, and this ends up in a public repository's run log.
+        status = getattr(exc, "status", None)
+        cause = type(exc.__cause__ or exc).__name__
+        raise SignalReadError(
+            f"HTTP {status}" if status else f"no answer ({cause})"
+        ) from exc
     if not isinstance(rows, list):
-        return []
+        raise SignalReadError(f"expected a list of taps, got {type(rows).__name__}")
     return [
         {
             "action": str(row.get("action", "")),

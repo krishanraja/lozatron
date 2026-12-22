@@ -45,8 +45,9 @@ CONFIG = f"{OPENCLAW}/openclaw.json"
 JOBS = f"{OPENCLAW}/cron/jobs.json"
 RUNS_DIR = f"{OPENCLAW}/cron/runs"
 ALERT_TOKEN_FILE = f"{OPENCLAW}/credentials/agatha-telegram.token"
-ALERT_CHAT = "6773796504"          # Krish, via @agathaops_bot ("Arlo" in his Telegram)
-LAUREN_CHAT = "7050432686"
+# {"alert": "<Krish's chat>", "reader": "<Lauren's chat>"}. Kept on the server
+# because this repository is public. install.sh creates it.
+CHATS_FILE = f"{OPENCLAW}/secrets/lozatron-chats.json"
 BRIEF_JOB = "427dc942-b6da-4a28-b702-247785aa60ca"
 LONDON = ZoneInfo("Europe/London")
 PROVIDERS = ("anthropic", "openai", "deepseek")
@@ -72,6 +73,16 @@ def load_json(path, default):
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return default
+
+
+def chat_id(name):
+    """A Telegram chat id from CHATS_FILE. Missing is an error, never a guess:
+    without the reader's id nothing can be confirmed as delivered, and saying
+    "not delivered" instead would trigger a second brief."""
+    value = str(load_json(CHATS_FILE, {}).get(name) or "").strip()
+    if not re.fullmatch(r"-?\d+", value):
+        raise RuntimeError(f"no '{name}' chat id in {CHATS_FILE}; run ops/vps/install.sh")
+    return value
 
 
 def write_json_atomic(path, data, mode=0o600):
@@ -236,9 +247,9 @@ def brief_job():
     return next((j for j in jobs or [] if j.get("id") == BRIEF_JOB), None)
 
 
-def delivered_today():
-    """True only if Telegram itself returned ok for a send to Lauren in a run that started today (London)."""
-    today = now_london().date()
+def delivered_on(day):
+    """True only if Telegram itself returned ok for a send to Lauren in a run that started on `day` (London)."""
+    reader = chat_id("reader")
     path = f"{RUNS_DIR}/{BRIEF_JOB}.jsonl"
     if not os.path.exists(path):
         return False, None
@@ -250,9 +261,9 @@ def delivered_today():
             except json.JSONDecodeError:
                 continue
             ts = r.get("runAtMs") or r.get("ts")
-            if ts and dt.datetime.fromtimestamp(ts / 1000, LONDON).date() == today and r.get("sessionId"):
+            if ts and dt.datetime.fromtimestamp(ts / 1000, LONDON).date() == day and r.get("sessionId"):
                 sessions.append(r["sessionId"])
-    pat = re.compile(r'\\?"ok\\?":\s*true,\s*\\?"messageId\\?":\s*\\?"(\d+)\\?",\s*\\?"chatId\\?":\s*\\?"' + LAUREN_CHAT)
+    pat = re.compile(r'\\?"ok\\?":\s*true,\s*\\?"messageId\\?":\s*\\?"(\d+)\\?",\s*\\?"chatId\\?":\s*\\?"' + re.escape(reader))
     for sid in reversed(sessions):
         sp = f"{OPENCLAW}/agents/loz/sessions/{sid}.jsonl"
         if os.path.exists(sp):
@@ -260,6 +271,10 @@ def delivered_today():
             if m:
                 return True, m.group(1)
     return False, None
+
+
+def delivered_today():
+    return delivered_on(now_london().date())
 
 
 # ---------- alerts ----------
@@ -273,11 +288,17 @@ def alert(text, kind):
         return False
     try:
         token = open(ALERT_TOKEN_FILE).read().strip()
-        http("POST", f"https://api.telegram.org/bot{token}/sendMessage",
-             {"content-type": "application/json"},
-             {"chat_id": ALERT_CHAT, "text": f"Lozatron guard\n\n{text}", "disable_web_page_preview": True})
+        status, _ = http("POST", f"https://api.telegram.org/bot{token}/sendMessage",
+                         {"content-type": "application/json"},
+                         {"chat_id": chat_id("alert"), "text": f"Lozatron guard\n\n{text}",
+                          "disable_web_page_preview": True})
     except Exception as e:
         print(f"alert failed: {e}", file=sys.stderr)
+        return False
+    if not 200 <= status < 300:
+        # http() returns a status instead of raising. An alert Telegram refused
+        # was not sent, so it must stay eligible for the next attempt today.
+        print(f"alert failed: Telegram answered {status or 'nothing'}", file=sys.stderr)
         return False
     sent[tag] = now_london().isoformat()
     for old in sorted(sent)[:-60]:
@@ -340,12 +361,16 @@ def cmd_apply():
 def cmd_status():
     st = load_json(STATE_FILE, {})
     ok, mid = delivered_today()
+    # The watchdog often starts after midnight in London, when "today" has had
+    # no brief yet. Yesterday is the day such a run can check.
+    ok_yesterday, _ = delivered_on(now_london().date() - dt.timedelta(days=1))
     job = brief_job() or {}
     print(json.dumps({
         "london_time": now_london().isoformat(timespec="minutes"),
         "gateway_active": gateway_active(),
         "brief_job_enabled": bool(job.get("enabled")),
         "delivered_today": ok,
+        "delivered_yesterday": ok_yesterday,
         "telegram_message_id": mid,
         "last_preflight": st.get("last_preflight"),
         "keys_present": {p: bool(load_json(KEYS_FILE, {}).get(p)) for p in PROVIDERS},

@@ -2,6 +2,10 @@
 # Install the single-key-store + Lozatron delivery guard on the OpenClaw VPS.
 # Usage (as root, from this directory):  bash install.sh "<keysync ssh public key>"
 # Idempotent: safe to re-run after any change to these files.
+#
+# The two Telegram chat ids live only on the server, in lozatron-chats.json. They are
+# taken from the copy already installed here. On a new server, pass them once:
+#   LOZ_ALERT_CHAT=<Krish's chat id> LOZ_READER_CHAT=<Lauren's chat id> bash install.sh "<key>"
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -10,7 +14,12 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OC=/root/.openclaw
 export XDG_RUNTIME_DIR=/run/user/0 HOME=/root
 
-# 1. Scripts
+# 1a. Chat ids, read BEFORE the installed copy is replaced: older copies carry them inline.
+#     Stops here, with nothing changed, if they cannot be found.
+install -d -o root -g root -m 0700 "$OC/secrets"
+python3 "$HERE/chat_ids.py" /usr/local/sbin/openclaw-keyctl "$OC/secrets/lozatron-chats.json"
+
+# 1b. Scripts
 install -o root -g root -m 0755 "$HERE/openclaw-keyctl" /usr/local/sbin/openclaw-keyctl
 install -d -o root -g root -m 0755 /usr/local/lib/openclaw-keyctl
 install -o root -g root -m 0644 "$HERE/configure_openclaw.py" /usr/local/lib/openclaw-keyctl/configure_openclaw.py

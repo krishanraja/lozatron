@@ -12,9 +12,9 @@ name: Lozatron learning
 #
 # WHY IT CANNOT HARM A BRIEF. It is a separate entry point that reads no
 # sources and sends no email -- `lozatron --learn` cannot reach `gmail.send`.
-# If Supabase is unreachable, `store.signals` returns an empty list, the loop
-# changes nothing, and the brief ranks on the existing profile. There is no
-# path from a failure here to a missing or broken brief.
+# If the feedback cannot be read, the loop changes nothing, the brief ranks on
+# the existing profile, and this run fails with the reason. There is no path
+# from a failure here to a missing or broken brief.
 #
 # WHY IT IS SAFE TO RUN UNATTENDED. Weights are clamped to +/-2 each and
 # +/-3 in total against a base score that runs 4 to 12, a term moves one step
@@ -79,13 +79,15 @@ jobs:
       - name: Commit the profile
         if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
         run: |
-          if git diff --quiet -- state/profile.json; then
+          # Stage first. The first learned profile is a new file, and plain
+          # `git diff` does not see new files, so it was thrown away.
+          if [ -f state/profile.json ]; then git add state/profile.json; fi
+          if git diff --cached --quiet -- state/profile.json; then
             echo "No profile change; nothing to commit." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git config user.name "lozatron[bot]"
           git config user.email "lozatron-bot@users.noreply.github.com"
-          git add state/profile.json
           git commit -m "profile: learn from Lauren's button feedback"
           # The profile is the audit trail, so losing the push loses the
           # explanation for how the brief is ranked. Rebase onto whatever the

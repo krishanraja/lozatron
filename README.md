@@ -6,6 +6,9 @@ without Krish. The number and its deadline are in
 [docs/NORTH_STAR.md](docs/NORTH_STAR.md); the latest reading and the next step
 are in [NOW.md](NOW.md).
 
+The parts to move, and who holds each one today, are in
+[docs/HANDOVER.md](docs/HANDOVER.md).
+
 ## What sends the brief today
 
 Checked on 2026-12-21. There are two delivery paths, and only one may be on.
@@ -92,6 +95,9 @@ id.
 fetched, how many were fresh, how many cleared the gate and how many were
 delivered. The weekly cost email reports the table and names any source
 fetched all week that delivered nothing.
+
+A week in which the emailed pipeline never ran is reported as "Not measured",
+not as $0.00. The report never includes what the server path spends.
 
 This exists because the question had no answer that did not involve a human
 re-running measurements by hand -- which is how Kajabi sat in the list
@@ -198,15 +204,16 @@ loop cannot drift far or invisibly:
 
 `lozatron --learn` reads no sources and cannot reach `gmail.send`, so a
 learning failure can never produce a missing or broken brief. On an
-unreachable Supabase it reports `read_error` and leaves the profile alone.
+unreachable Supabase, or a refused key, it reports `read_error`, leaves the
+profile alone and fails the run.
 
 **It needs `SUPABASE_URL` and `LOZ_SIGNAL_READ_KEY` as repository secrets.**
 If they are absent the loop can read nothing. Rather than report success and
 appear to work for weeks while learning nothing, a missing credential fails
 the run with a named error. That is safe to fail loudly: this workflow sends
-no email and gates no brief. A red tick on `learn.yml` is the only thing that
-tells you the loop is not wired up; a green one with `signals_read: 0` just
-means nobody tapped.
+no email and gates no brief. A red tick on `learn.yml` means the loop is not
+wired up or could not read; a green one with `signals_read: 0` just means nobody
+tapped.
 
 `LOZ_SIGNAL_READ_KEY` is deliberately **not** the service key. Lozatron lives
 in a `lozatron` schema inside the Mindmaker OS project, and `service_role`
