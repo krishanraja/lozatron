@@ -32,3 +32,7 @@ jobs:
         run: pytest -q
       - name: Shell scripts parse
         run: bash -n ops/vps/install.sh
+      - name: NOW.md does not name a commit as its head
+        # Nothing keeps that line up to date, so each merge made it wrong.
+        run: |
+          if grep -nE '^head: [0-9a-f]{7,40}$' NOW.md; then echo "Write 'head: see git log' instead."; exit 1; fi

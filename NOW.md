@@ -2,7 +2,7 @@
 repo: krishanraja/lozatron
 product: Lozatron
 as_of: 2026-12-22
-head: e3aedf6
+head: see git log
 lifecycle: live
 production_url: none
 state_doc: README.md
